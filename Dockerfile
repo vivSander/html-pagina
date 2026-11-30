@@ -9,6 +9,7 @@ WORKDIR /app
 COPY script.sh .
 COPY index.html www/
 
-RUN chmod +x script.sh
+# Verwijder Windows-regeleinden (CRLF) en maak het script uitvoerbaar
+RUN sed -i 's/\r$//' script.sh && chmod +x script.sh
 
 ENTRYPOINT ["./script.sh"]
