@@ -1,0 +1,72 @@
+name: Build and Push to GHCR
+
+# Trigger: Bij elke push naar main branch
+on:
+  push:
+    branches:
+      - main
+  # Optioneel: Handmatige trigger
+  workflow_dispatch:
+
+# Environment variables
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository }}
+
+jobs:
+  build-and-push:
+    runs-on: ubuntu-latest
+    
+    # Permissies nodig voor GHCR
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      # Stap 1: Checkout code
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      # Stap 2: Login naar GHCR
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v4
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}   # automatisch, geen PAT nodig
+
+      # Stap 3: Extract metadata (tags, labels)
+      - name: Extract metadata for Docker
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          tags: |
+            # Tag met branch naam
+            type=ref,event=branch
+            # Tag met commit SHA
+            type=sha,prefix={{branch}}-
+            # Tag 'latest' alleen voor main branch
+            type=raw,value=latest,enable={{is_default_branch}}
+
+      # Stap 4: Set up Docker Buildx
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      # Stap 5: Build en Push image
+      - name: Build and push Docker image
+        id: build
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ./Dockerfile
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          # Cache layers voor snellere builds
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # Stap 6: Output image details
+      - name: Image digest
+        run: echo "Image pushed with digest ${{ steps.build.outputs.digest }}"
